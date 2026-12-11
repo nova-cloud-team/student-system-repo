@@ -45,6 +45,7 @@ jobs:
           SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
           IMAGE_LOWER=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "image_base=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}" >> "$GITHUB_OUTPUT"
           echo "sha_tag=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "latest_tag=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}:latest" >> "$GITHUB_OUTPUT"
 
@@ -66,7 +67,7 @@ jobs:
         uses: aquasecurity/trivy-action@master
         with:
           scan-type: "image"
-          input: ${{ steps.meta.outputs.sha_tag }}
+          image-ref: "${{ steps.meta.outputs.sha_tag }}"
           format: "table"
           exit-code: "0"
           ignore-unfixed: true
