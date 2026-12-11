@@ -45,7 +45,6 @@ jobs:
           SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
           IMAGE_LOWER=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          echo "image_base=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}" >> "$GITHUB_OUTPUT"
           echo "sha_tag=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "latest_tag=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}:latest" >> "$GITHUB_OUTPUT"
 
@@ -56,13 +55,14 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ${{ env.APP_DIR }}
+          file: ${{ env.APP_DIR }}/Dockerfile
           push: false
           load: true
           tags: |
             ${{ steps.meta.outputs.sha_tag }}
             ${{ steps.meta.outputs.latest_tag }}
 
-      - name: Run Trivy filesystem & image scan
+      - name: Run Trivy image scan
         uses: aquasecurity/trivy-action@master
         with:
           scan-type: "image"
@@ -85,6 +85,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ${{ env.APP_DIR }}
+          file: ${{ env.APP_DIR }}/Dockerfile
           push: true
           tags: |
             ${{ steps.meta.outputs.sha_tag }}
