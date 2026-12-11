@@ -1,0 +1,91 @@
+name: CI/CD - Nova Cloud Student System
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/student-system/**"
+      - ".github/workflows/ci-cd.yml"
+  pull_request:
+    branches:
+      - main
+      - develop
+    paths:
+      - "apps/student-system/**"
+
+env:
+  APP_DIR: apps/student-system
+  IMAGE_NAME: nova-cloud/student-system
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate PHP syntax
+        run: |
+          if command -v php >/dev/null 2>&1; then
+            php -l ${{ env.APP_DIR }}/index.php
+          else
+            echo "PHP CLI not pre-installed on runner; syntax will be verified inside container."
+          fi
+
+      - name: Set image tags
+        id: meta
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          IMAGE_LOWER=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "image_base=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "latest_tag=${{ env.REGISTRY }}/${OWNER_LOWER}/${IMAGE_LOWER}:latest" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.APP_DIR }}
+          push: false
+          load: true
+          tags: |
+            ${{ steps.meta.outputs.sha_tag }}
+            ${{ steps.meta.outputs.latest_tag }}
+
+      - name: Run Trivy filesystem & image scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: "image"
+          input: ${{ steps.meta.outputs.sha_tag }}
+          format: "table"
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: "HIGH,CRITICAL"
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Docker image to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.APP_DIR }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.sha_tag }}
+            ${{ steps.meta.outputs.latest_tag }}
